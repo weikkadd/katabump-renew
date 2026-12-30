@@ -134,20 +134,20 @@ _EXPAND_JS = """
 """
 
 _EXISTS_JS = """
-(function(){
+return (function(){
     return !!(document.querySelector('input[name="cf-turnstile-response"], .cf-turnstile, [data-sitekey], iframe[src*="challenges.cloudflare.com"]') || document.documentElement.innerHTML.toLowerCase().match(/turnstile|captcha|altcha|hcaptcha|recaptcha/));
 })()
 """
 
 _SOLVED_JS = """
-(function(){
+return (function(){
     var i = document.querySelector('input[name="cf-turnstile-response"], textarea[name="g-recaptcha-response"], textarea[name="h-captcha-response"], input[name="altcha"], input[name*="captcha"]');
     return !!(i && i.value && i.value.length > 20);
 })()
 """
 
 _WININFO_JS = """
-(function(){
+return (function(){
     return {
         sx: window.screenX || 0,
         sy: window.screenY || 0,
@@ -189,7 +189,7 @@ _ALTCHA_EXPAND_JS = """
 
 # 检测 ALTCHA 是否已验证通过
 _ALTCHA_SOLVED_JS = """
-(function(){
+return (function(){
     var modal = document.querySelector('div.modal.show') || document;
     // hidden input 有值
     var inputs = modal.querySelectorAll('input[type="hidden"]');
