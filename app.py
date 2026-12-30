@@ -135,13 +135,13 @@ _EXPAND_JS = """
 
 _EXISTS_JS = """
 (function(){
-    return !!(document.querySelector('input[name="cf-turnstile-response"], .cf-turnstile, [data-sitekey], iframe[src*="challenges.cloudflare.com"]') || document.documentElement.innerHTML.toLowerCase().includes('turnstile'));
+    return !!(document.querySelector('input[name="cf-turnstile-response"], .cf-turnstile, [data-sitekey], iframe[src*="challenges.cloudflare.com"]') || document.documentElement.innerHTML.toLowerCase().match(/turnstile|captcha|altcha|hcaptcha|recaptcha/));
 })()
 """
 
 _SOLVED_JS = """
 (function(){
-    var i = document.querySelector('input[name="cf-turnstile-response"]');
+    var i = document.querySelector('input[name="cf-turnstile-response"], textarea[name="g-recaptcha-response"], textarea[name="h-captcha-response"], input[name="altcha"], input[name*="captcha"]');
     return !!(i && i.value && i.value.length > 20);
 })()
 """
