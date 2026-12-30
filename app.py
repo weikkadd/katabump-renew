@@ -362,7 +362,7 @@ def login(sb) -> bool:
             sb.save_screenshot("login_turnstile_fail.png")
             return False
     else:
-        print("ℹ️ 未检测到 Turnstile")
+        print("ℹ️ 未检测到 Turnstile"); print(sb.execute_script("return JSON.stringify({inputs:[...document.querySelectorAll('input')].map(e=>e.name+':'+e.type),frames:[...document.querySelectorAll('iframe')].map(e=>e.src),scripts:[...document.scripts].map(e=>e.src),text:document.body.innerText.slice(0,800)})"))
 
     print("🖱️ 敲击回车提交表单...")
     sb.press_keys('input[name="password"]', '\n')
