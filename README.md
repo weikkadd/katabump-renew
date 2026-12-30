@@ -12,7 +12,7 @@
 |---------------------|----------|---------------------------------------------------|
 | KATABUMP_EMAIL     | ✅ 必填  | katabump 登录邮箱                                    |
 | KATABUMP_PASSWORD  | ✅ 必填  | katabump 登录密码                                    | 
-| NODE_LINK          | ❌ 可选  | 代理链接，如 vless:// vmess:// tuic:// hysteria2:// anttls:// socks5://|
+|  PROXY_URL        | ❌ 可选  | 代理链接，如 vless:// vmess:// tuic:// hysteria2:// anttls:// socks5://|
 | TG_BOT_TOKEN       | ❌ 可选  | Telegram Bot Token（用于发送通知）                     |
 | TG_CHAT_ID         | ❌ 可选  | Telegram Chat ID（接收通知的用户或群组 ID）              |
 
