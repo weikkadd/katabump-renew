@@ -32,7 +32,7 @@ jobs:
           NODE_LINK: ${{ secrets.NODE_LINK }}
           PROXY_URL: ${{ secrets.PROXY_URL }}
         run: |
-          if ($env:PROXY_URL) { Write-Host "已配置家宽 PROXY_URL，跳过节点代理" } elseif ($env:NODE_LINK) { pwsh -NoProfile -ExecutionPolicy Bypass -File ./setup_proxy.ps1 } else { Write-Host "未配置代理，将直连" }
+          if ($env:PROXY_URL -match '^(socks5|socks|https?)://') { Write-Host "已配置家宽代理，跳过节点代理" } elseif ($env:PROXY_URL -or $env:NODE_LINK) { if (-not $env:NODE_LINK) { $env:NODE_LINK = $env:PROXY_URL }; pwsh -NoProfile -ExecutionPolicy Bypass -File ./setup_proxy.ps1 } else { Write-Host "未配置代理，将直连" }
           
       - name: 🚀 运行续期脚本
         env:

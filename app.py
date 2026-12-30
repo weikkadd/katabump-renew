@@ -668,7 +668,8 @@ def main():
     print("#" * 25)
 
     is_proxy = bool(os.environ.get("PROXY_URL") or os.environ.get("NODE_LINK")) or os.environ.get("IS_PROXY", "false").lower() == "true"
-    proxy_str = (os.environ.get("PROXY_URL") or os.environ.get("PROXY_SERVER", "http://127.0.0.1:1081")).strip()
+    _raw_proxy = (os.environ.get("PROXY_URL") or "").strip()
+    proxy_str = _raw_proxy if re.match(r"^(socks5|socks|http
     sb_kwargs = {"uc": True, "headless": False}
 
     if is_proxy:
