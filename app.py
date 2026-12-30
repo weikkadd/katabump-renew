@@ -20,7 +20,7 @@ TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN") or ""      # tg通知bot token(可
 BASE_URL = "https://dashboard.katabump.com"  # 网站链接
 
 #  Telegram 推送模块
-SERVER_NAME = ""
+SERVER_NAME = "mottu"; SERVER_EXPIRY_FALLBACK = "2027-01-03"; RENEW_CYCLE_DAYS = 4
 SERVER_EXPIRY_TEXT = ""
 
 def _parse_expiry(text):
@@ -34,7 +34,7 @@ def _parse_expiry(text):
     return None
 
 def _cn_expiry_line(extra=""):
-    raw = " ".join([SERVER_EXPIRY_TEXT, str(extra or "")])
+    raw = " ".join([SERVER_EXPIRY_TEXT or SERVER_EXPIRY_FALLBACK, str(extra or "")])
     dt = _parse_expiry(raw)
     days = None
     m = re.search(r"(\d+)\s*(?:days?|天)", raw, re.I)
@@ -43,7 +43,7 @@ def _cn_expiry_line(extra=""):
     if dt is not None:
         if days is None:
             days = max(0, (dt.date() - (datetime.utcnow() + timedelta(hours=8)).date()).days)
-        return f"剩余{days}天，到期{dt.month}月{dt.day}日"
+        return f"剩余{days}天，到期{dt:%Y-%m-%d}（每{RENEW_CYCLE_DAYS}天续期）"
     if days is not None:
         return f"剩余{days}天"
     return "未能获取"
@@ -56,7 +56,7 @@ def _extract_server_info(sb):
         for head in data.get("heads", []):
             h = re.sub(r"\s+", " ", head).strip()
             if h and h.lower() not in ("dashboard", "servers", "server", "katabump") and len(h) <= 80:
-                SERVER_NAME = h
+                SERVER_NAME = SERVER_NAME or h
                 break
         text = "\n".join(data.get("rows", []) + [data.get("body", "")])
         if _parse_expiry(text) or re.search(r"\d+\s*(?:days?|天)", text, re.I):
@@ -88,8 +88,7 @@ def send_tg_message(status_icon, status_text, time_left=""):
     text = (
         f"🇫🇷 katabump 续期通知\n\n"
         f"{status_icon} {status_text}\n"
-        f"👤 续期账户: {masked_email}\n"
-        f"🖥️ 服务器: {SERVER_NAME or '未能获取'}\n"
+        f"👤 服务器: {SERVER_NAME or 'mottu'}\n"
         f"⏳ 到期: {_cn_expiry_line(time_left)}\n"
         f"⏱️ 续期时间: {current_time_str}"
     )
@@ -136,7 +135,7 @@ _EXPAND_JS = """
 
 _EXISTS_JS = """
 (function(){
-    return document.querySelector('input[name="cf-turnstile-response"]') !== null;
+    return !!(document.querySelector('input[name="cf-turnstile-response"], .cf-turnstile, [data-sitekey], iframe[src*="challenges.cloudflare.com"]') || document.documentElement.innerHTML.toLowerCase().includes('turnstile'));
 })()
 """
 
@@ -350,7 +349,7 @@ def login(sb) -> bool:
     # 等待 Turnstile 验证框出现（最多 10 秒）
     print("⏳ 等待 Turnstile 验证框出现...")
     ts_found = False
-    for i in range(10):
+    for i in range(25):
         if sb.execute_script(_EXISTS_JS):
             ts_found = True
             print(f"✅ 检测到 Turnstile（{i+1}s）")
@@ -662,6 +661,21 @@ def renew_server(sb):
 
 
 #  脚本执行入口 (可选代理)
+def _normalize_proxy(raw):
+    p = (raw or "").strip().strip(chr(34)).strip(chr(39))
+    if not p:
+        return "socks5://127.0.0.1:1080"
+    if p.lower().startswith(("http://", "https://", "socks5://", "socks://", "socks5h://")):
+        return p
+    if "://" in p:
+        return "socks5://127.0.0.1:1080"
+    if "@" in p:
+        return "http://" + p
+    a = p.split(":")
+    if len(a) == 4:
+        return f"http://{a[2]}:{a[3]}@{a[0]}:{a[1]}"
+    return "http://" + p if len(a) == 2 else p
+
 def main():
     print("#" * 25)
     print("   katabump 自动登录续期")
@@ -669,7 +683,7 @@ def main():
 
     is_proxy = bool(os.environ.get("PROXY_URL") or os.environ.get("NODE_LINK")) or os.environ.get("IS_PROXY", "false").lower() == "true"
     _raw_proxy = (os.environ.get("PROXY_URL") or "").strip()
-    proxy_str = _raw_proxy if _raw_proxy.startswith(("socks5://", "socks://", "http://", "https://")) else os.environ.get("PROXY_SERVER", "socks5://127.0.0.1:1080")
+    proxy_str = _raw_proxy if _raw_proxy.startswith(("socks5://", "socks://", "http://", "https://")) else _normalize_proxy(_raw_proxy or os.environ.get("PROXY_SERVER", ""))
     sb_kwargs = {"uc": True, "headless": False}
 
     if is_proxy:
