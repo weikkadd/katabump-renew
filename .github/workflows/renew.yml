@@ -30,8 +30,9 @@ jobs:
         shell: pwsh
         env:
           NODE_LINK: ${{ secrets.NODE_LINK }}
+          PROXY_URL: ${{ secrets.PROXY_URL }}
         run: |
-          pwsh -NoProfile -ExecutionPolicy Bypass -File ./setup_proxy.ps1
+          if ($env:PROXY_URL) { Write-Host "已配置家宽 PROXY_URL，跳过节点代理" } elseif ($env:NODE_LINK) { pwsh -NoProfile -ExecutionPolicy Bypass -File ./setup_proxy.ps1 } else { Write-Host "未配置代理，将直连" }
           
       - name: 🚀 运行续期脚本
         env:
@@ -39,6 +40,8 @@ jobs:
           KATABUMP_PASSWORD: ${{ secrets.KATABUMP_PASSWORD }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          PROXY_URL: ${{ secrets.PROXY_URL }}
+          NODE_LINK: ${{ secrets.NODE_LINK }}
           PYTHONUTF8: "1"
           PYTHONIOENCODING: "utf-8"
         run: |

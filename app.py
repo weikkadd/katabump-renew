@@ -4,18 +4,68 @@
 import os
 import time
 import subprocess
+import re
+import json
+import sys
+from datetime import datetime, timedelta
 import requests
 from seleniumbase import SB
 
 # 从环境变量获取账号密码和 TG 配置
-EMAIL        = os.environ.get("KATABUMP_EMAIL") or ""    # 登录邮箱
-PASSWORD     = os.environ.get("KATABUMP_PASSWORD") or "" # 账号密码
+EMAIL = (os.environ.get("KATABUMP_EMAIL") or "").strip()    # 登录邮箱
+PASSWORD = (os.environ.get("KATABUMP_PASSWORD") or "").strip() # 账号密码
 TG_CHAT_ID   = os.environ.get("TG_CHAT_ID") or ""        # tg通知 chat id(可选)
 TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN") or ""      # tg通知bot token(可选)
 
 BASE_URL = "https://dashboard.katabump.com"  # 网站链接
 
 #  Telegram 推送模块
+SERVER_NAME = ""
+SERVER_EXPIRY_TEXT = ""
+
+def _parse_expiry(text):
+    text = str(text or "")
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y", "%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y"):
+        for m in re.finditer(r"[A-Za-z]{3,9} \d{1,2},? \d{4}|\d{1,2} [A-Za-z]{3,9} \d{4}|\d{4}[-/]\d{1,2}[-/]\d{1,2}(?: \d{1,2}:\d{2}(?::\d{2})?)?|\d{1,2}[-/]\d{1,2}[-/]\d{4}", text):
+            try:
+                return datetime.strptime(m.group(0).replace(",", ""), fmt.replace(",", ""))
+            except ValueError:
+                pass
+    return None
+
+def _cn_expiry_line(extra=""):
+    raw = " ".join([SERVER_EXPIRY_TEXT, str(extra or "")])
+    dt = _parse_expiry(raw)
+    days = None
+    m = re.search(r"(\d+)\s*(?:days?|天)", raw, re.I)
+    if m:
+        days = int(m.group(1))
+    if dt is not None:
+        if days is None:
+            days = max(0, (dt.date() - (datetime.utcnow() + timedelta(hours=8)).date()).days)
+        return f"剩余{days}天，到期{dt.month}月{dt.day}日"
+    if days is not None:
+        return f"剩余{days}天"
+    return "未能获取"
+
+def _extract_server_info(sb):
+    global SERVER_NAME, SERVER_EXPIRY_TEXT
+    try:
+        info = sb.execute_script("return JSON.stringify({title:document.title,heads:Array.from(document.querySelectorAll('h1,h2,h3,.card-title')).map(e=>e.innerText.trim()).filter(Boolean).slice(0,8),rows:Array.from(document.querySelectorAll('table tr')).map(e=>e.innerText.trim()).filter(Boolean).slice(0,5),body:(document.body?document.body.innerText:'').slice(0,4000)})")
+        data = json.loads(info or "{}")
+        for head in data.get("heads", []):
+            h = re.sub(r"\s+", " ", head).strip()
+            if h and h.lower() not in ("dashboard", "servers", "server", "katabump") and len(h) <= 80:
+                SERVER_NAME = h
+                break
+        text = "\n".join(data.get("rows", []) + [data.get("body", "")])
+        if _parse_expiry(text) or re.search(r"\d+\s*(?:days?|天)", text, re.I):
+            SERVER_EXPIRY_TEXT = text
+        if not SERVER_NAME and data.get("rows"):
+            SERVER_NAME = re.split(r"[\t\n]", data["rows"][0])[0].strip()[:80]
+    except Exception:
+        pass
+
 def send_tg_message(status_icon, status_text, time_left=""):
     if not TG_BOT_TOKEN or not TG_CHAT_ID:
         print("ℹ️ 未配置 TG_BOT_TOKEN 或 TG_CHAT_ID，跳过 Telegram 推送。")
@@ -39,6 +89,8 @@ def send_tg_message(status_icon, status_text, time_left=""):
         f"🇫🇷 katabump 续期通知\n\n"
         f"{status_icon} {status_text}\n"
         f"👤 续期账户: {masked_email}\n"
+        f"🖥️ 服务器: {SERVER_NAME or '未能获取'}\n"
+        f"⏳ 到期: {_cn_expiry_line(time_left)}\n"
         f"⏱️ 续期时间: {current_time_str}"
     )
 
@@ -161,16 +213,16 @@ _ALTCHA_SOLVED_JS = """
 
 #  底层输入工具
 def js_fill_input(sb, selector: str, text: str):
-    safe_text = text.replace('\\', '\\\\').replace('"', '\\"')
+    safe_text = json.dumps(text)
     sb.execute_script(f"""
     (function(){{
         var el = document.querySelector('{selector}');
         if (!el) return;
         var nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
         if (nativeInputValueSetter) {{
-            nativeInputValueSetter.call(el, "{safe_text}");
+            nativeInputValueSetter.call(el, {safe_text});
         }} else {{
-            el.value = "{safe_text}";
+            el.value = {safe_text};
         }}
         el.dispatchEvent(new Event('input', {{ bubbles: true }}));
         el.dispatchEvent(new Event('change', {{ bubbles: true }}));
@@ -351,6 +403,7 @@ def _goto_server_detail(sb) -> bool:
     time.sleep(5)
 
     # 检查页面顶部是否已有"还无法续期"全局提示
+    _extract_server_info(sb)
     alert_text = _read_alert(sb)
     if alert_text and "can't renew" in alert_text.lower():
         print(f"ℹ️  页面顶部提示: {alert_text}")
@@ -567,10 +620,12 @@ def _submit_renew(sb):
 def _check_renew_result(sb):
     """读取页面 alert 提示，判断续期结果并推送 TG 通知"""
     print("\n📋 检查续期结果...")
+    _extract_server_info(sb)
     alert_text = _read_alert(sb)
     if not alert_text:
         time.sleep(3)
-        alert_text = _read_alert(sb)
+        _extract_server_info(sb)
+    alert_text = _read_alert(sb)
 
     if alert_text:
         print(f"📩 页面提示: {alert_text}")
@@ -612,12 +667,12 @@ def main():
     print("   katabump 自动登录续期")
     print("#" * 25)
 
-    IS_PROXY = os.environ.get("IS_PROXY", "false").lower() == "true"
-    proxy_str = os.environ.get("PROXY_SERVER", "").strip() or "http://127.0.0.1:1081"
+    is_proxy = bool(os.environ.get("PROXY_URL") or os.environ.get("NODE_LINK")) or os.environ.get("IS_PROXY", "false").lower() == "true"
+    proxy_str = (os.environ.get("PROXY_URL") or os.environ.get("PROXY_SERVER", "http://127.0.0.1:1081")).strip()
     sb_kwargs = {"uc": True, "headless": False}
 
-    if IS_PROXY:
-        print(f"🔗 挂载代理: {proxy_str}")
+    if is_proxy:
+        print("🌐 已启用代理（地址已隐藏）")
         sb_kwargs["proxy"] = proxy_str
     else:
         print("🌐 未使用代理，直连访问")
@@ -626,8 +681,8 @@ def main():
     with SB(**sb_kwargs) as sb:
         # print("✅ 浏览器已启动")
         try:
-            sb.open("https://api.ip.sb/ip")
-            print(f"📍  当前出口IP: {sb.get_text('body')}")
+            pass  # 不在日志中打印出口地址
+            pass
         except Exception:
             pass
 
@@ -636,6 +691,7 @@ def main():
         else:
             print("\n❌ 登录失败，终止后续续期操作。")
             send_tg_message("❌", "登录失败", "未知")
+            sys.exit(1)
 
 if __name__ == "__main__":
     main()
